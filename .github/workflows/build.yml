@@ -3,6 +3,11 @@ on:
   workflow_dispatch:
   push:
     branches: [ main ]
+    paths-ignore:
+      - 'apk/**'
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -23,7 +28,6 @@ jobs:
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
         run: |
           LC=$(find / -name "Unity.Licensing.Client" -type f 2>/dev/null | head -1)
-          echo "client: $LC"
           "$LC" --activate-all --include-personal --username "$UNITY_EMAIL" --password "$UNITY_PASSWORD"
 
       - name: Build Android APK
@@ -31,13 +35,24 @@ jobs:
           set +e
           unity-editor -batchmode -nographics -quit -projectPath . -buildTarget Android -executeMethod BuildScript.Build -logFile build.log
           echo "editor exit: $?"
-          tail -40 build.log
+          tail -30 build.log
           ls -la build || true
 
-      - name: Upload APK
+      - name: Upload artifact
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: RideBlade-apk
           path: build/*.apk
           if-no-files-found: error
+
+      - name: Commit APK into repo
+        run: |
+          ls -la build/*.apk
+          mkdir -p apk
+          cp build/RideBlade.apk apk/RideBlade.apk
+          git config user.email "ci@users.noreply.github.com"
+          git config user.name "ci"
+          git add apk/RideBlade.apk
+          git commit -m "apk build [skip ci]" || true
+          git push origin HEAD:main || true
