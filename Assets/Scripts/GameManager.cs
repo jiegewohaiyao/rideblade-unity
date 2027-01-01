@@ -44,6 +44,8 @@ public class GameManager : MonoBehaviour
 
     // ===== 输入 =====
     float camYaw = 0f;
+    float camPitch = 30f;
+    float lastViewY;
     float joyX = 0f, joyY = 0f;
     int joyFinger = -1, viewFinger = -1;
     float lastViewX;
@@ -440,16 +442,20 @@ public class GameManager : MonoBehaviour
     void UpdateCam(float dt)
     {
         float sn = Mathf.Sin(camYaw), cs = Mathf.Cos(camYaw);
+        float pr = camPitch * Mathf.Deg2Rad;
+        float cp = Mathf.Cos(pr), sp = Mathf.Sin(pr);
         if (state == ST_WORLD)
         {
-            Vector3 pos = new Vector3(px + sn * 15f, 6.8f, pz + cs * 15f);
+            float D = 17f;
+            Vector3 pos = new Vector3(px + sn * D * cp, 1.5f + D * sp, pz + cs * D * cp);
             cam.transform.position = pos;
             cam.transform.rotation = Quaternion.LookRotation(new Vector3(px, 2.2f, pz) - pos);
             cam.fieldOfView = 55f;
         }
         else if (player != null)
         {
-            Vector3 pos = new Vector3(player.x + sn * 8.2f, 4.3f, player.z + cs * 8.2f);
+            float D = 9.5f;
+            Vector3 pos = new Vector3(player.x + sn * D * cp, 1.2f + D * sp, player.z + cs * D * cp);
             cam.transform.position = pos;
             cam.transform.rotation = Quaternion.LookRotation(new Vector3(player.x, 1.7f, player.z) - pos);
             cam.fieldOfView = 58f;
@@ -928,7 +934,7 @@ public class GameManager : MonoBehaviour
                 }
                 if (hit) continue;
 
-                if (joyFinger == -1 && (p - new Vector2(140f * S, 580f * S)).magnitude < 170f * S)
+                if (joyFinger == -1 && (p - new Vector2(140f * S, 580f * S)).magnitude < 130f * S)
                 {
                     joyFinger = t.fingerId;
                     UpdateJoy(p);
@@ -937,6 +943,7 @@ public class GameManager : MonoBehaviour
                 {
                     viewFinger = t.fingerId;
                     lastViewX = p.x;
+                    lastViewY = p.y;
                 }
             }
             else if (t.phase == TouchPhase.Moved || t.phase == TouchPhase.Stationary)
@@ -945,7 +952,11 @@ public class GameManager : MonoBehaviour
                 else if (t.fingerId == viewFinger)
                 {
                     camYaw -= (p.x - lastViewX) / S * 0.006f;
+                    camPitch += (p.y - lastViewY) / S * 0.10f;
+                    if (camPitch < 8f) camPitch = 8f;
+                    if (camPitch > 72f) camPitch = 72f;
                     lastViewX = p.x;
+                    lastViewY = p.y;
                 }
             }
             else
