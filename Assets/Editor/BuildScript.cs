@@ -48,6 +48,11 @@ public static class BuildScript
         PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel24;
         PlayerSettings.Android.targetSdkVersion = AndroidSdkVersions.AndroidApiLevelAuto;
         PlayerSettings.Android.forceInternetPermission = false;
+        PlayerSettings.Android.useCustomKeystore = true;
+        PlayerSettings.Android.keystoreName = "keystore.jks";
+        PlayerSettings.Android.keystorePass = "android123";
+        PlayerSettings.Android.keyaliasName = "rb";
+        PlayerSettings.Android.keyaliasPass = "android123";
 
         Directory.CreateDirectory("build");
         BuildPlayerOptions opts = new BuildPlayerOptions
