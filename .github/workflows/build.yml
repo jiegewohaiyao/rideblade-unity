@@ -1,0 +1,43 @@
+name: Build Android APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+    container:
+      image: unityci/editor:ubuntu-6000.3.30f1-android-4
+      options: --user root
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Activate Unity Personal
+        env:
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        run: |
+          LC=$(find / -name "Unity.Licensing.Client" -type f 2>/dev/null | head -1)
+          echo "client: $LC"
+          "$LC" --activate-all --include-personal --username "$UNITY_EMAIL" --password "$UNITY_PASSWORD"
+
+      - name: Build Android APK
+        run: |
+          set +e
+          unity-editor -batchmode -nographics -quit -projectPath . -buildTarget Android -executeMethod BuildScript.Build -logFile build.log
+          echo "editor exit: $?"
+          tail -40 build.log
+          ls -la build || true
+
+      - name: Upload APK
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: RideBlade-apk
+          path: build/*.apk
+          if-no-files-found: error
