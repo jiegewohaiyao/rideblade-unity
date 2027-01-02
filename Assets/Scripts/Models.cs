@@ -145,7 +145,7 @@ public static class Models
     }
 
     // ===== KayKit 带骨骼动画的模型（Knight / Rogue / Barbarian） =====
-    public static RiderView BuildModelRider(string modelName, string texName, bool mounted, bool shield, Color horseCol)
+    public static RiderView BuildModelRider(string modelName, string texName, bool mounted, bool shield, Color horseCol, Color shieldColor)
     {
         GameObject prefab = Resources.Load<GameObject>("Models/" + modelName);
         if (prefab == null) return null;
@@ -183,7 +183,38 @@ public static class Models
             for (int i = 0; i < ms.Length; i++) ms[i] = um;
             r.sharedMaterials = ms;
         }
+        AttachWeapon(go, "handslot.r", "sword_1handed", new Color(0.80f, 0.82f, 0.88f));
+        if (shield) AttachWeapon(go, "handslot.l", "shield_round", shieldColor);
         return v;
+    }
+
+    static Transform FindDeep(Transform t, string name)
+    {
+        if (t.name == name) return t;
+        for (int i = 0; i < t.childCount; i++)
+        {
+            Transform r = FindDeep(t.GetChild(i), name);
+            if (r != null) return r;
+        }
+        return null;
+    }
+
+    static void AttachWeapon(GameObject go, string slot, string model, Color color)
+    {
+        Transform slotT = FindDeep(go.transform, slot);
+        GameObject prefab = Resources.Load<GameObject>("Models/" + model);
+        if (slotT == null || prefab == null) return;
+        GameObject w = Object.Instantiate(prefab);
+        w.transform.SetParent(slotT, false);
+        w.transform.localPosition = Vector3.zero;
+        w.transform.localRotation = Quaternion.identity;
+        Material m = Mat(color, 0.35f, 0.35f);
+        foreach (Renderer r in w.GetComponentsInChildren<Renderer>())
+        {
+            Material[] ms = r.sharedMaterials;
+            for (int i = 0; i < ms.Length; i++) ms[i] = m;
+            r.sharedMaterials = ms;
+        }
     }
 
     // ===== 后备：程序拼装的骑兵/步兵 =====
