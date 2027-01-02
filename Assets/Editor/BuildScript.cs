@@ -1,5 +1,7 @@
 using System.IO;
 using UnityEditor;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -48,9 +50,30 @@ public static class BuildScript
         }
     }
 
+    static void SetupURP()
+    {
+        Directory.CreateDirectory("Assets/Settings");
+        UniversalRenderPipelineAsset urp = AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>("Assets/Settings/URPAsset.asset");
+        if (urp == null)
+        {
+            urp = UniversalRenderPipelineAsset.Create();
+            AssetDatabase.CreateAsset(urp, "Assets/Settings/URPAsset.asset");
+        }
+        urp.msaaSampleCount = 4;
+        urp.shadowDistance = 100f;
+        urp.shadowCascadeCount = 2;
+        urp.supportsHDR = true;
+        EditorUtility.SetDirty(urp);
+        GraphicsSettings.defaultRenderPipeline = urp;
+        QualitySettings.renderPipeline = urp;
+        AssetDatabase.SaveAssets();
+        Debug.Log("URP CONFIGURED " + (urp != null));
+    }
+
     public static void Build()
     {
         SetupModels();
+        SetupURP();
         Directory.CreateDirectory("Assets/Scenes");
         const string scenePath = "Assets/Scenes/Main.unity";
 
@@ -61,6 +84,8 @@ public static class BuildScript
         AddAlwaysIncludedShader("Standard");
         AddAlwaysIncludedShader("Sprites/Default");
         AddAlwaysIncludedShader("Skybox/Procedural");
+        AddAlwaysIncludedShader("Universal Render Pipeline/Lit");
+        AddAlwaysIncludedShader("Universal Render Pipeline/Unlit");
 
         PlayerSettings.productName = "RideBlade";
         PlayerSettings.companyName = "Kovak";
