@@ -62,6 +62,12 @@ public class GameManager : MonoBehaviour
     Settlement selected, nearSettlement;
     string menuMsg = "";
     int order = 0;
+    int captives = 0, cargo = 0;
+    int questState = 0, questKills = 0, questTarget = 3;
+    float arrowCd = 0f;
+    class Arrow { public float x, z, dx, dz, dist; public Transform view; }
+    readonly List<Arrow> arrows = new List<Arrow>();
+    Texture2D texStone, texWood, texRoof;
 
     // ====================== 启动 ======================
 
@@ -93,10 +99,29 @@ public class GameManager : MonoBehaviour
         sun.shadows = LightShadows.Soft;
         lg.transform.rotation = Quaternion.Euler(48f, -30f, 0f);
 
+        Material sky = new Material(Shader.Find("Skybox/Procedural"));
+        sky.SetFloat("_SunSize", 0.045f);
+        sky.SetFloat("_AtmosphereThickness", 1.15f);
+        sky.SetFloat("_Exposure", 1.15f);
+        sky.SetColor("_SkyTint", new Color(0.50f, 0.56f, 0.72f));
+        sky.SetColor("_GroundColor", new Color(0.40f, 0.44f, 0.42f));
+        RenderSettings.skybox = sky;
+        RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
+        RenderSettings.ambientSkyColor = new Color(0.55f, 0.68f, 0.85f);
+        RenderSettings.ambientEquatorColor = new Color(0.45f, 0.47f, 0.42f);
+        RenderSettings.ambientGroundColor = new Color(0.25f, 0.26f, 0.22f);
+        RenderSettings.fog = true;
+        RenderSettings.fogMode = FogMode.ExponentialSquared;
+        RenderSettings.fogDensity = 0.0030f;
+        RenderSettings.fogColor = new Color(0.72f, 0.82f, 0.92f);
+        cam.clearFlags = CameraClearFlags.Skybox;
+        QualitySettings.antiAliasing = 4;
+
         MakeTextures();
         SetupData();
         BuildWorld();
         UpdateCam(0f);
+        DynamicGI.UpdateEnvironment();
     }
 
     void MakeTextures()
@@ -131,6 +156,29 @@ public class GameManager : MonoBehaviour
         }
         grass.Apply();
         grass.wrapMode = TextureWrapMode.Repeat;
+
+        texStone = new Texture2D(64, 64);
+        texWood = new Texture2D(64, 64);
+        texRoof = new Texture2D(64, 64);
+        System.Random rs = new System.Random(11);
+        for (int y = 0; y < 64; y++)
+        {
+            for (int x = 0; x < 64; x++)
+            {
+                float n = (float)rs.NextDouble() * 0.14f;
+                bool brick = (y % 16 < 2) || ((x + (y / 16 % 2) * 16) % 32 < 2);
+                float v = brick ? 0.44f : 0.72f + n;
+                texStone.SetPixel(x, y, new Color(v, v, v * 0.97f));
+                float wv = 0.62f + n + ((x % 7 == 0) ? -0.18f : 0f);
+                texWood.SetPixel(x, y, new Color(wv * 0.72f, wv * 0.52f, wv * 0.32f));
+                bool tile = (y % 12 < 2) || ((x + (y / 12 % 2) * 10) % 20 < 2);
+                float rv = tile ? 0.50f : 0.92f + n;
+                texRoof.SetPixel(x, y, new Color(rv, rv * 0.36f, rv * 0.28f));
+            }
+        }
+        texStone.Apply(); texStone.wrapMode = TextureWrapMode.Repeat;
+        texWood.Apply(); texWood.wrapMode = TextureWrapMode.Repeat;
+        texRoof.Apply(); texRoof.wrapMode = TextureWrapMode.Repeat;
     }
 
     Material GrassMat()
@@ -270,11 +318,15 @@ public class GameManager : MonoBehaviour
 
     void BuildSettlementVisual(Settlement s)
     {
-        Material stone = Models.Mat(new Color(0.62f, 0.60f, 0.56f), 0.08f);
-        Material stoneD = Models.Mat(new Color(0.48f, 0.46f, 0.42f), 0.08f);
-        Material wood = Models.Mat(new Color(0.55f, 0.42f, 0.28f), 0.08f);
-        Material roof = Models.Mat(new Color(0.58f, 0.22f, 0.16f), 0.1f);
+        Material stone = Models.Mat(new Color(0.78f, 0.78f, 0.76f), 0.08f);
+        Material stoneD = Models.Mat(new Color(0.66f, 0.66f, 0.64f), 0.08f);
+        Material wood = Models.Mat(new Color(0.85f, 0.78f, 0.66f), 0.08f);
+        Material roof = Models.Mat(new Color(0.95f, 0.85f, 0.82f), 0.1f);
         Material dirt = Models.Mat(new Color(0.52f, 0.46f, 0.36f), 0.05f);
+        stone.mainTexture = texStone; stone.mainTextureScale = new Vector2(3f, 2f);
+        stoneD.mainTexture = texStone; stoneD.mainTextureScale = new Vector2(2f, 2f);
+        wood.mainTexture = texWood; wood.mainTextureScale = new Vector2(2f, 2f);
+        roof.mainTexture = texRoof; roof.mainTextureScale = new Vector2(2f, 2f);
 
         float x = s.x, z = s.z;
         Models.P(PrimitiveType.Cube, worldRoot, new Vector3(x, 0.15f, z), new Vector3(64f, 0.3f, 64f), Quaternion.identity, dirt);
@@ -614,6 +666,35 @@ public class GameManager : MonoBehaviour
             player.z = Mathf.Clamp(player.z, -33f, 33f);
         }
 
+        if (arrowCd > 0f) arrowCd -= dt;
+        for (int i = arrows.Count - 1; i >= 0; i--)
+        {
+            Arrow a = arrows[i];
+            float step = 26f * dt;
+            a.x += a.dx * step; a.z += a.dz * step; a.dist += step;
+            if (a.view != null) a.view.position = new Vector3(a.x, 1.5f, a.z);
+            bool hit = false;
+            if (!battleFinished)
+            {
+                foreach (Unit u in units)
+                {
+                    if (u.dead || u.team == 0) continue;
+                    float ddx = u.x - a.x, ddz = u.z - a.z;
+                    if (ddx * ddx + ddz * ddz < 1.6f)
+                    {
+                        Damage(u, 20f + weaponLv * 4f, player);
+                        hit = true;
+                        break;
+                    }
+                }
+            }
+            if (hit || a.dist > 26f || Mathf.Abs(a.x) > 33f || Mathf.Abs(a.z) > 33f)
+            {
+                if (a.view != null) Destroy(a.view.gameObject);
+                arrows.RemoveAt(i);
+            }
+        }
+
         if (!battleFinished)
         {
             // AI
@@ -839,6 +920,9 @@ public class GameManager : MonoBehaviour
             int rg = 5 + enemyCount / 2;
             gold += gg;
             renown += rg;
+            int cap = Mathf.Max(0, kills / 2);
+            captives += cap;
+            if (questState == 1) { questKills += kills; if (questKills >= questTarget) questState = 2; }
             RemoveLosses(losses);
             message = "胜利！缴获 " + gg + " 金币，声望 +" + rg + "，阵亡 " + losses + " 人";
         }
@@ -853,6 +937,8 @@ public class GameManager : MonoBehaviour
         }
         messageTimer = 5f;
 
+        foreach (Arrow a in arrows) if (a.view != null) Destroy(a.view.gameObject);
+        arrows.Clear();
         if (battleRoot != null) Destroy(battleRoot.gameObject);
         battleRoot = null;
         units.Clear();
@@ -893,21 +979,37 @@ public class GameManager : MonoBehaviour
         {
             if (menuOpen && selected != null)
             {
-                float bx = w - 400f + 18f, bw = 380f - 36f, bh = 54f;
-                float by = 48f + 86f;
+                float bx = w - 420f + 16f, bw = 182f, bh = 48f, cg = 8f, rg = 8f;
+                float top = 48f + 80f;
                 bool village = selected.type == 1;
-                AddBtn(bx, by, bw, bh,
-                    village ? ("招募农民 " + selected.cost + "金 余" + selected.pool) : ("招募步兵 " + selected.cost + "金 余" + selected.pool),
-                    Recruit);
-                AddBtn(bx, by + 62f, bw, bh, "农民→步兵 15金 (农" + farmers + ")", UpgradeFarmer);
-                AddBtn(bx, by + 124f, bw, bh, "步兵→骑士 60金 (步" + infantry + ")", UpgradeInfantry);
-                AddBtn(bx, by + 186f, bw, bh,
-                    weaponLv >= 6 ? "武器已满级" : ("升级武器 " + (60 * weaponLv) + "金 Lv" + weaponLv), UpgradeWeapon);
-                AddBtn(bx, by + 248f, bw, bh,
-                    armorLv >= 6 ? "护甲已满级" : ("升级护甲 " + (50 * armorLv) + "金 Lv" + armorLv), UpgradeArmor);
-                AddBtn(bx, by + 310f, bw, bh,
-                    horseLv >= 6 ? "战马已满级" : ("购买战马 " + (70 * horseLv) + "金 Lv" + horseLv), UpgradeHorse);
-                AddBtn(bx, by + 372f, bw, bh, "离 开", () => { menuOpen = false; });
+                List<KeyValuePair<string, System.Action>> items = new List<KeyValuePair<string, System.Action>>();
+                items.Add(new KeyValuePair<string, System.Action>(
+                    village ? ("招农民 " + selected.cost + "金 余" + selected.pool) : ("招步兵 " + selected.cost + "金 余" + selected.pool), Recruit));
+                items.Add(new KeyValuePair<string, System.Action>("农→步 15金 (农" + farmers + ")", UpgradeFarmer));
+                items.Add(new KeyValuePair<string, System.Action>("步→骑 60金 (步" + infantry + ")", UpgradeInfantry));
+                items.Add(new KeyValuePair<string, System.Action>(
+                    weaponLv >= 6 ? "武器满级" : ("升武器 " + (60 * weaponLv) + "金 Lv" + weaponLv), UpgradeWeapon));
+                items.Add(new KeyValuePair<string, System.Action>(
+                    armorLv >= 6 ? "护甲满级" : ("升护甲 " + (50 * armorLv) + "金 Lv" + armorLv), UpgradeArmor));
+                items.Add(new KeyValuePair<string, System.Action>(
+                    horseLv >= 6 ? "战马满级" : ("买战马 " + (70 * horseLv) + "金 Lv" + horseLv), UpgradeHorse));
+                items.Add(new KeyValuePair<string, System.Action>("卖俘虏(" + captives + ") 12金/人", SellCaptives));
+                if (questState == 0)
+                    items.Add(new KeyValuePair<string, System.Action>("接任务 讨伐山贼x3", AcceptQuest));
+                else if (questState == 1)
+                    items.Add(new KeyValuePair<string, System.Action>("任务 " + questKills + "/" + questTarget, () => { menuMsg = "去野外击杀山贼"; }));
+                else
+                    items.Add(new KeyValuePair<string, System.Action>("交任务 +120金", CompleteQuest));
+                items.Add(new KeyValuePair<string, System.Action>("领主大厅 对话", TalkLord));
+                items.Add(new KeyValuePair<string, System.Action>("买货 -50金 (货" + cargo + ")", BuyCargo));
+                items.Add(new KeyValuePair<string, System.Action>("卖货 +75金 (货" + cargo + ")", SellCargo));
+                items.Add(new KeyValuePair<string, System.Action>("离 开", () => { menuOpen = false; }));
+                for (int i = 0; i < items.Count; i++)
+                {
+                    float x = bx + (i % 2) * (bw + cg);
+                    float y = top + (i / 2) * (bh + rg);
+                    AddBtn(x, y, bw, bh, items[i].Key, items[i].Value);
+                }
             }
             else if (nearSettlement != null && !menuOpen)
             {
@@ -926,6 +1028,7 @@ public class GameManager : MonoBehaviour
             {
                 AddBtn(w - 200f, 520f, 120f, 120f, "攻", AttackPressed);
                 AddBtn(w - 320f, 528f, 100f, 100f, blocking ? "盾[开]" : "盾", () => { blocking = !blocking; }, blocking);
+                AddBtn(w - 320f, 434f, 100f, 64f, "箭", ShootArrow);
                 AddBtn(w / 2f - 180f, 18f, 112f, 42f, "冲锋", () => { order = 0; }, order == 0);
                 AddBtn(w / 2f - 60f, 18f, 112f, 42f, "跟随", () => { order = 1; }, order == 1);
                 AddBtn(w / 2f + 60f, 18f, 112f, 42f, "坚守", () => { order = 2; }, order == 2);
@@ -1049,6 +1152,73 @@ public class GameManager : MonoBehaviour
         menuMsg = "战马升到 " + horseLv + " 级";
     }
 
+    void ShootArrow()
+    {
+        if (player == null || player.dead || arrowCd > 0f) return;
+        arrowCd = 0.8f;
+        float yr = player.yaw * Mathf.Deg2Rad;
+        float fx = -Mathf.Sin(yr), fz = -Mathf.Cos(yr);
+        Arrow a = new Arrow();
+        a.x = player.x + fx * 0.8f; a.z = player.z + fz * 0.8f;
+        a.dx = fx; a.dz = fz; a.dist = 0f;
+        GameObject go = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+        Collider cc = go.GetComponent<Collider>(); if (cc != null) Destroy(cc);
+        go.transform.SetParent(battleRoot, false);
+        go.transform.localScale = new Vector3(0.07f, 0.35f, 0.07f);
+        go.transform.rotation = Quaternion.Euler(90f, player.yaw, 0f);
+        go.GetComponent<Renderer>().material.color = new Color(0.55f, 0.42f, 0.25f);
+        go.transform.position = new Vector3(a.x, 1.5f, a.z);
+        a.view = go.transform;
+        arrows.Add(a);
+    }
+
+    void SellCaptives()
+    {
+        if (captives <= 0) { menuMsg = "没有俘虏"; return; }
+        int g = captives * 12;
+        gold += g;
+        menuMsg = "卖出 " + captives + " 名俘虏，得到 " + g + " 金";
+        captives = 0;
+    }
+
+    void AcceptQuest()
+    {
+        questState = 1; questKills = 0; questTarget = 3;
+        menuMsg = "任务：击杀 3 名山贼，回来领赏 120 金";
+    }
+
+    void CompleteQuest()
+    {
+        if (questState != 2) { menuMsg = "任务还没完成"; return; }
+        gold += 120; renown += 10; questState = 0;
+        menuMsg = "任务完成！赏金 +120 金，声望 +10";
+    }
+
+    void TalkLord()
+    {
+        string[] lines = {
+            ""听说北边的山贼越来越猖狂了……"",
+            ""你的部队人数不多，但看起来还算精神。"",
+            ""这片土地需要更多像你这样的骑士。"",
+            ""城堡的城墙年久失修，真担心哪天山贼会来攻城。""
+        };
+        menuMsg = lines[Random.Range(0, lines.Length)];
+    }
+
+    void BuyCargo()
+    {
+        if (gold < 50) { menuMsg = "金币不足 需要 50"; return; }
+        gold -= 50; cargo++;
+        menuMsg = "买下一车货物 (" + cargo + ")，到别的城镇卖";
+    }
+
+    void SellCargo()
+    {
+        if (cargo <= 0) { menuMsg = "没有货物可卖"; return; }
+        cargo--; gold += 75;
+        menuMsg = "卖出一车货物 +75 金";
+    }
+
     // ====================== OnGUI ======================
 
     void EnsureStyles()
@@ -1110,7 +1280,7 @@ public class GameManager : MonoBehaviour
                 Fill(new Rect((UW - 420f) * S, 40f * S, 400f * S, 640f * S), new Color(0.06f, 0.06f, 0.08f, 0.88f));
                 GUI.Label(new Rect((UW - 420f) * S, 44f * S, 400f * S, 30f * S), selected.name, stCenter);
                 GUI.Label(new Rect((UW - 420f) * S, 68f * S, 400f * S, 24f * S),
-                    "金币 " + gold + "  部队 " + Troops() + "/" + MaxTroops(), stSmall);
+                    "金币 " + gold + "  部队 " + Troops() + "/" + MaxTroops() + "  俘虏 " + captives, stSmall);
                 if (menuMsg.Length > 0)
                     GUI.Label(new Rect((UW - 420f) * S, 600f * S, 400f * S, 28f * S), menuMsg, stCenter);
             }
