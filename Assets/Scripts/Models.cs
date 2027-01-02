@@ -78,10 +78,23 @@ public static class Models
     static readonly Color SteelCol = new Color(0.70f, 0.72f, 0.78f);
     static readonly Color BootCol = new Color(0.22f, 0.16f, 0.12f);
 
+    static Shader litShader;
+
+    public static Shader LitShader()
+    {
+        if (litShader == null)
+        {
+            litShader = Shader.Find("Universal Render Pipeline/Lit");
+            if (litShader == null) litShader = Shader.Find("Standard");
+        }
+        return litShader;
+    }
+
     public static Material Mat(Color c, float smooth = 0.12f, float metal = 0f)
     {
-        Material m = new Material(Shader.Find("Standard"));
+        Material m = new Material(LitShader());
         m.color = c;
+        m.SetFloat("_Smoothness", smooth);
         m.SetFloat("_Glossiness", smooth);
         m.SetFloat("_Metallic", metal);
         return m;
@@ -166,12 +179,13 @@ public static class Models
         v.anim.playAutomatically = false;
 
         Texture2D tex = Resources.Load<Texture2D>("Models/" + texName);
-        if (tex != null)
+        Material um = Mat(Color.white, 0.2f);
+        if (tex != null) um.mainTexture = tex;
+        foreach (Renderer r in go.GetComponentsInChildren<Renderer>())
         {
-            foreach (Renderer r in go.GetComponentsInChildren<Renderer>())
-            {
-                foreach (Material m in r.materials) m.mainTexture = tex;
-            }
+            Material[] ms = r.sharedMaterials;
+            for (int i = 0; i < ms.Length; i++) ms[i] = um;
+            r.sharedMaterials = ms;
         }
         return v;
     }
