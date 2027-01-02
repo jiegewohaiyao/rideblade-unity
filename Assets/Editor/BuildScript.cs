@@ -60,6 +60,7 @@ public static class BuildScript
 
         AddAlwaysIncludedShader("Standard");
         AddAlwaysIncludedShader("Sprites/Default");
+        AddAlwaysIncludedShader("Skybox/Procedural");
 
         PlayerSettings.productName = "RideBlade";
         PlayerSettings.companyName = "Kovak";
