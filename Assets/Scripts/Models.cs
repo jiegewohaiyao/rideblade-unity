@@ -8,9 +8,44 @@ public class RiderView
     public Transform[] manLegs;
     public bool mounted;
     public bool hasShield;
+    public Animation anim;
+    public bool useModel;
+    private string curClip = "";
+    private float lastPhase = -1f;
 
     public void SetPose(float phase, float swingT, bool blocking)
     {
+        if (useModel)
+        {
+            bool moving = Mathf.Abs(phase - lastPhase) > 1e-5f;
+            lastPhase = phase;
+            string clip;
+            if (swingT >= 0f) clip = "1H_Melee_Attack_Slice_Diagonal";
+            else if (blocking) clip = "Blocking";
+            else if (mounted) clip = "Sit_Chair_Idle";
+            else if (moving) clip = "Running_A";
+            else clip = "Idle";
+
+            if (anim != null && clip != curClip)
+            {
+                AnimationState st = anim[clip];
+                if (st != null)
+                {
+                    st.wrapMode = (clip == "1H_Melee_Attack_Slice_Diagonal") ? WrapMode.Once : WrapMode.Loop;
+                    if (curClip.Length == 0) anim.Play(clip);
+                    else anim.CrossFade(clip, 0.12f);
+                    curClip = clip;
+                }
+            }
+            if (mounted && horseLegs != null)
+            {
+                float hs = Mathf.Sin(phase * 9f) * 26f;
+                for (int i = 0; i < 4; i++)
+                    horseLegs[i].localRotation = Quaternion.Euler(((i == 0 || i == 3) ? 1f : -1f) * hs, 0f, 0f);
+            }
+            return;
+        }
+
         float s = Mathf.Sin(phase * 9f);
         if (mounted && horseLegs != null)
         {
@@ -65,6 +100,83 @@ public static class Models
         return go;
     }
 
+    // ===== 程序马（所有骑兵共用） =====
+    public static Transform BuildHorseModel(Transform parent, Color horseCol, out Transform[] legs)
+    {
+        Transform model = new GameObject("Horse").transform;
+        model.SetParent(parent, false);
+
+        Material horseM = Mat(horseCol, 0.25f);
+        Material maneM = Mat(horseCol * 0.42f, 0.1f);
+        Material bootM = Mat(BootCol, 0.1f);
+
+        P(PrimitiveType.Capsule, model, new Vector3(0f, 1.28f, 0.03f), new Vector3(0.62f, 0.95f, 0.60f), Quaternion.Euler(90f, 0f, 0f), horseM);
+        P(PrimitiveType.Sphere, model, new Vector3(0f, 1.31f, 0.78f), new Vector3(0.80f, 0.82f, 0.78f), Quaternion.identity, horseM);
+        P(PrimitiveType.Sphere, model, new Vector3(0f, 1.27f, -0.68f), new Vector3(0.72f, 0.76f, 0.72f), Quaternion.identity, horseM);
+        P(PrimitiveType.Capsule, model, new Vector3(0f, 1.68f, -1.02f), new Vector3(0.30f, 0.48f, 0.30f), Quaternion.Euler(-48f, 0f, 0f), horseM);
+        P(PrimitiveType.Capsule, model, new Vector3(0f, 2.06f, -1.40f), new Vector3(0.25f, 0.30f, 0.25f), Quaternion.Euler(60f, 0f, 0f), horseM);
+        P(PrimitiveType.Capsule, model, new Vector3(-0.08f, 2.26f, -1.30f), new Vector3(0.06f, 0.11f, 0.06f), Quaternion.identity, horseM);
+        P(PrimitiveType.Capsule, model, new Vector3(0.08f, 2.26f, -1.30f), new Vector3(0.06f, 0.11f, 0.06f), Quaternion.identity, horseM);
+        P(PrimitiveType.Capsule, model, new Vector3(0f, 1.86f, -1.06f), new Vector3(0.13f, 0.40f, 0.13f), Quaternion.Euler(-48f, 0f, 0f), maneM);
+        P(PrimitiveType.Capsule, model, new Vector3(0f, 1.24f, 1.10f), new Vector3(0.10f, 0.40f, 0.10f), Quaternion.Euler(35f, 0f, 0f), maneM);
+
+        legs = new Transform[4];
+        float[] lx = { -0.26f, 0.26f, -0.26f, 0.26f };
+        float[] lz = { -0.66f, -0.66f, 0.70f, 0.70f };
+        for (int i = 0; i < 4; i++)
+        {
+            Transform leg = new GameObject("Leg" + i).transform;
+            leg.SetParent(model, false);
+            leg.localPosition = new Vector3(lx[i], 1.02f, lz[i]);
+            P(PrimitiveType.Capsule, leg, new Vector3(0f, -0.50f, 0f), new Vector3(0.15f, 0.50f, 0.15f), Quaternion.identity, horseM);
+            P(PrimitiveType.Cube, leg, new Vector3(0f, -1.00f, -0.02f), new Vector3(0.17f, 0.09f, 0.22f), Quaternion.identity, bootM);
+            legs[i] = leg;
+        }
+        return model;
+    }
+
+    // ===== KayKit 带骨骼动画的模型（Knight / Rogue / Barbarian） =====
+    public static RiderView BuildModelRider(string modelName, string texName, bool mounted, bool shield, Color horseCol)
+    {
+        GameObject prefab = Resources.Load<GameObject>("Models/" + modelName);
+        if (prefab == null) return null;
+
+        RiderView v = new RiderView();
+        v.mounted = mounted;
+        v.hasShield = shield;
+        v.useModel = true;
+        v.root = new GameObject("M_" + modelName).transform;
+
+        if (mounted)
+        {
+            Transform[] legs;
+            BuildHorseModel(v.root, horseCol, out legs);
+            v.horseLegs = legs;
+        }
+
+        GameObject go = Object.Instantiate(prefab);
+        go.name = "Char";
+        go.transform.SetParent(v.root, false);
+        go.transform.localPosition = new Vector3(0f, mounted ? 1.10f : 0f, mounted ? 0.02f : 0f);
+        go.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+        go.transform.localScale = Vector3.one * 0.85f;
+
+        v.anim = go.GetComponentInChildren<Animation>();
+        if (v.anim == null) v.anim = go.AddComponent<Animation>();
+        v.anim.playAutomatically = false;
+
+        Texture2D tex = Resources.Load<Texture2D>("Models/" + texName);
+        if (tex != null)
+        {
+            foreach (Renderer r in go.GetComponentsInChildren<Renderer>())
+            {
+                foreach (Material m in r.materials) m.mainTexture = tex;
+            }
+        }
+        return v;
+    }
+
+    // ===== 后备：程序拼装的骑兵/步兵 =====
     public static RiderView BuildRider(string name, Color cloth, Color horseCol, bool mounted, bool shield)
     {
         RiderView v = new RiderView();
@@ -84,30 +196,10 @@ public static class Models
         float manY = 0f;
         if (mounted)
         {
-            Material horseM = Mat(horseCol, 0.25f);
-            Material maneM = Mat(horseCol * 0.42f, 0.1f);
-            P(PrimitiveType.Capsule, model, new Vector3(0f, 1.28f, 0.03f), new Vector3(0.62f, 0.95f, 0.60f), Quaternion.Euler(90f, 0f, 0f), horseM);
-            P(PrimitiveType.Sphere, model, new Vector3(0f, 1.31f, 0.78f), new Vector3(0.80f, 0.82f, 0.78f), Quaternion.identity, horseM);
-            P(PrimitiveType.Sphere, model, new Vector3(0f, 1.27f, -0.68f), new Vector3(0.72f, 0.76f, 0.72f), Quaternion.identity, horseM);
-            P(PrimitiveType.Capsule, model, new Vector3(0f, 1.68f, -1.02f), new Vector3(0.30f, 0.48f, 0.30f), Quaternion.Euler(-48f, 0f, 0f), horseM);
-            P(PrimitiveType.Capsule, model, new Vector3(0f, 2.06f, -1.40f), new Vector3(0.25f, 0.30f, 0.25f), Quaternion.Euler(60f, 0f, 0f), horseM);
-            P(PrimitiveType.Capsule, model, new Vector3(-0.08f, 2.26f, -1.30f), new Vector3(0.06f, 0.11f, 0.06f), Quaternion.identity, horseM);
-            P(PrimitiveType.Capsule, model, new Vector3(0.08f, 2.26f, -1.30f), new Vector3(0.06f, 0.11f, 0.06f), Quaternion.identity, horseM);
-            P(PrimitiveType.Capsule, model, new Vector3(0f, 1.86f, -1.06f), new Vector3(0.13f, 0.40f, 0.13f), Quaternion.Euler(-48f, 0f, 0f), maneM);
-            P(PrimitiveType.Capsule, model, new Vector3(0f, 1.24f, 1.10f), new Vector3(0.10f, 0.40f, 0.10f), Quaternion.Euler(35f, 0f, 0f), maneM);
-
-            v.horseLegs = new Transform[4];
-            float[] lx = { -0.26f, 0.26f, -0.26f, 0.26f };
-            float[] lz = { -0.66f, -0.66f, 0.70f, 0.70f };
-            for (int i = 0; i < 4; i++)
-            {
-                Transform leg = new GameObject("Leg" + i).transform;
-                leg.SetParent(model, false);
-                leg.localPosition = new Vector3(lx[i], 1.02f, lz[i]);
-                P(PrimitiveType.Capsule, leg, new Vector3(0f, -0.50f, 0f), new Vector3(0.15f, 0.50f, 0.15f), Quaternion.identity, horseM);
-                P(PrimitiveType.Cube, leg, new Vector3(0f, -1.00f, -0.02f), new Vector3(0.17f, 0.09f, 0.22f), Quaternion.identity, bootM);
-                v.horseLegs[i] = leg;
-            }
+            Transform[] legs;
+            Transform horse = BuildHorseModel(model, horseCol, out legs);
+            horse.localPosition = Vector3.zero;
+            v.horseLegs = legs;
             manY = 0.86f;
         }
 
