@@ -82,11 +82,7 @@ public static class Models
 
     public static Shader LitShader()
     {
-        if (litShader == null)
-        {
-            litShader = Shader.Find("Universal Render Pipeline/Lit");
-            if (litShader == null) litShader = Shader.Find("Standard");
-        }
+        if (litShader == null) litShader = Shader.Find("Standard");
         return litShader;
     }
 
