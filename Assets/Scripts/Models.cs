@@ -184,7 +184,7 @@ public static class Models
                 h.transform.SetParent(v.root, false);
                 h.transform.localPosition = Vector3.zero;
                 h.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
-                h.transform.localScale = Vector3.one * 0.9f;
+                h.transform.localScale = Vector3.one * 0.33f;
                 v.horse = h.transform;
                 v.horseAnim = h.GetComponentInChildren<Animation>();
                 Material hm = Mat(horseCol, 0.2f);
@@ -206,7 +206,7 @@ public static class Models
         GameObject go = Object.Instantiate(prefab);
         go.name = "Char";
         go.transform.SetParent(v.root, false);
-        go.transform.localPosition = new Vector3(0f, mounted ? (v.horse != null ? 1.28f : 1.10f) : 0f, mounted ? 0.02f : 0f);
+        go.transform.localPosition = new Vector3(0f, mounted ? (v.horse != null ? 1.05f : 1.10f) : 0f, mounted ? 0.02f : 0f);
         go.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
         go.transform.localScale = Vector3.one * 0.85f;
 
