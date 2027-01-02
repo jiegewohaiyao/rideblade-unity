@@ -32,6 +32,8 @@ jobs:
           curl -fsSL -o Assets/Resources/Models/knight_texture.png $BASE/knight_texture.png
           curl -fsSL -o Assets/Resources/Models/rogue_texture.png $BASE/rogue_texture.png
           curl -fsSL -o Assets/Resources/Models/barbarian_texture.png $BASE/barbarian_texture.png
+          curl -fsSL -o Assets/Resources/Models/sword_1handed.fbx $BASE/sword_1handed.fbx
+          curl -fsSL -o Assets/Resources/Models/shield_round.fbx $BASE/shield_round.fbx
           ls -la Assets/Resources/Models
 
       - name: Activate Unity Personal
