@@ -14,16 +14,50 @@ public class RiderView
     public bool useModel;
     private string curClip = "";
     private string curHorseClip = "";
+    private float hitTimer = 0f;
+    private int atkSeq = 0;
+    private float prevSwing = -1f;
+    static readonly string[] ATK = {
+        "1H_Melee_Attack_Slice_Diagonal", "1H_Melee_Attack_Slice_Horizontal",
+        "1H_Melee_Attack_Chop", "1H_Melee_Attack_Stab"
+    };
+
+    public void HitReact()
+    {
+        if (!useModel || anim == null || curClip == "DEAD") return;
+        AnimationState st = anim["Hit_A"];
+        if (st == null) return;
+        st.wrapMode = WrapMode.Once;
+        anim.Play("Hit_A");
+        curClip = "Hit_A";
+        hitTimer = 0.28f;
+    }
+
+    public void Die()
+    {
+        if (!useModel || anim == null) return;
+        AnimationState st = anim["Death_A"];
+        if (st == null) return;
+        st.wrapMode = WrapMode.ClampForever;
+        anim.Play("Death_A");
+        curClip = "DEAD";
+    }
     private float lastPhase = -1f;
 
     public void SetPose(float phase, float swingT, bool blocking)
     {
         if (useModel)
         {
+            if (curClip == "DEAD") return;
+            if (hitTimer > 0f) { hitTimer -= Time.deltaTime; return; }
             bool moving = Mathf.Abs(phase - lastPhase) > 1e-5f;
             lastPhase = phase;
+            if (swingT >= 0f && prevSwing < 0f) atkSeq++;
+            prevSwing = swingT;
+
             string clip;
-            if (swingT >= 0f) clip = "1H_Melee_Attack_Slice_Diagonal";
+            bool once = false;
+            if (swingT >= 0f) { clip = ATK[atkSeq % ATK.Length]; once = true; }
             else if (blocking) clip = "Blocking";
             else if (mounted) clip = "Sit_Chair_Idle";
             else if (moving) clip = "Running_A";
@@ -34,9 +68,9 @@ public class RiderView
                 AnimationState st = anim[clip];
                 if (st != null)
                 {
-                    st.wrapMode = (clip == "1H_Melee_Attack_Slice_Diagonal") ? WrapMode.Once : WrapMode.Loop;
+                    st.wrapMode = once ? WrapMode.Once : WrapMode.Loop;
                     if (curClip.Length == 0) anim.Play(clip);
-                    else anim.CrossFade(clip, 0.12f);
+                    else anim.CrossFade(clip, 0.1f);
                     curClip = clip;
                 }
             }
