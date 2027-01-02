@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.Rendering.Universal;
 
 public class GameManager : MonoBehaviour
 {
@@ -77,7 +76,7 @@ public class GameManager : MonoBehaviour
     {
         Application.targetFrameRate = 60;
         QualitySettings.shadowDistance = 70f;
-        QualitySettings.shadows = UnityEngine.ShadowQuality.All;
+        QualitySettings.shadows = ShadowQuality.All;
 
         cam = Camera.main;
         if (cam == null)
@@ -92,7 +91,6 @@ public class GameManager : MonoBehaviour
         cam.fieldOfView = 55f;
         cam.nearClipPlane = 0.2f;
         cam.farClipPlane = 900f;
-        if (cam.GetComponent<UniversalAdditionalCameraData>() == null) cam.gameObject.AddComponent<UniversalAdditionalCameraData>();
 
         GameObject lg = new GameObject("Sun");
         sun = lg.AddComponent<Light>();
@@ -101,7 +99,6 @@ public class GameManager : MonoBehaviour
         sun.color = new Color(1f, 0.96f, 0.88f);
         sun.shadows = LightShadows.Soft;
         lg.transform.rotation = Quaternion.Euler(48f, -30f, 0f);
-        if (lg.GetComponent<UniversalAdditionalLightData>() == null) lg.AddComponent<UniversalAdditionalLightData>();
 
         Material sky = new Material(Shader.Find("Skybox/Procedural"));
         sky.SetFloat("_SunSize", 0.045f);
