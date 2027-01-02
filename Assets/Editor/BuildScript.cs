@@ -24,8 +24,32 @@ public static class BuildScript
         Debug.Log("SHADER INCLUDED: " + name);
     }
 
+    static void SetupModels()
+    {
+        string dir = "Assets/Resources/Models";
+        if (!Directory.Exists(dir)) { Debug.Log("NO MODEL DIR"); return; }
+        foreach (string f in Directory.GetFiles(dir, "*.fbx"))
+        {
+            string path = f.Replace("\\", "/");
+            ModelImporter mi = AssetImporter.GetAtPath(path) as ModelImporter;
+            if (mi == null) continue;
+            mi.animationType = ModelImporterAnimationType.Legacy;
+            mi.importAnimation = true;
+            mi.importBlendShapes = false;
+            mi.importCameras = false;
+            mi.importLights = false;
+            mi.materialImportMode = ModelImporterMaterialImportMode.ImportStandard;
+            mi.SaveAndReimport();
+            AnimationClip[] clips = AnimationUtility.GetAnimationClips(path);
+            string cn = "";
+            foreach (AnimationClip c in clips) cn += c.name + ",";
+            Debug.Log("MODEL " + path + " clips=" + clips.Length + " : " + cn);
+        }
+    }
+
     public static void Build()
     {
+        SetupModels();
         Directory.CreateDirectory("Assets/Scenes");
         const string scenePath = "Assets/Scenes/Main.unity";
 
