@@ -245,14 +245,13 @@ public class GameManager : MonoBehaviour
         foreach (Settlement s in settlements) BuildSettlementVisual(s);
 
         // 玩家
-        playerRv = Models.BuildRider("PlayerWorld", new Color(0.80f, 0.62f, 0.20f), new Color(0.46f, 0.28f, 0.14f), true, true);
+        playerRv = MakeUnitView("PlayerWorld", 0, 2, true, true);
         playerRv.root.SetParent(worldRoot, false);
 
         // 队伍模型
         foreach (Party p in parties)
         {
-            Color cloth = p.kind == 0 ? new Color(0.66f, 0.16f, 0.14f) : new Color(0.55f, 0.25f, 0.72f);
-            p.rv = Models.BuildRider("Party_" + p.name, cloth, new Color(0.30f, 0.16f, 0.10f), true, false);
+            p.rv = MakeUnitView("Party_" + p.name, 1, p.kind == 0 ? 10 : 11, true, false);
             p.rv.root.SetParent(worldRoot, false);
             p.rv.root.position = new Vector3(p.x, 0f, p.z);
         }
@@ -495,23 +494,40 @@ public class GameManager : MonoBehaviour
         }
     }
 
+    RiderView MakeUnitView(string name, int team, int kind, bool mounted, bool isPlayer)
+    {
+        string mn, tx;
+        bool shield = false;
+        if (isPlayer) { mn = "Knight"; tx = "knight_texture"; shield = true; }
+        else if (team == 0)
+        {
+            if (kind == 2) { mn = "Knight"; tx = "knight_texture"; shield = true; }
+            else if (kind == 1) { mn = "Rogue"; tx = "rogue_texture"; shield = true; }
+            else { mn = "Barbarian"; tx = "barbarian_texture"; }
+        }
+        else { mn = "Barbarian"; tx = "barbarian_texture"; }
+
+        Color horseCol = isPlayer ? new Color(0.46f, 0.28f, 0.14f)
+                        : (team == 0 ? new Color(0.36f, 0.24f, 0.14f) : new Color(0.30f, 0.15f, 0.10f));
+
+        RiderView v = Models.BuildModelRider(mn, tx, mounted, shield, horseCol);
+        if (v == null)
+        {
+            Color cloth = isPlayer ? new Color(0.80f, 0.62f, 0.20f)
+                        : (team == 0 ? (kind == 0 ? new Color(0.50f, 0.42f, 0.30f)
+                                                  : (kind == 1 ? new Color(0.20f, 0.36f, 0.68f) : new Color(0.25f, 0.48f, 0.85f)))
+                                     : new Color(0.66f, 0.16f, 0.14f));
+            v = Models.BuildRider(name, cloth, horseCol, mounted, shield);
+        }
+        return v;
+    }
+
     Unit SpawnUnit(int team, int kind, bool mounted, float x, float z, bool isPlayer)
     {
         Unit u = new Unit();
         u.team = team; u.kind = kind; u.mounted = mounted; u.isPlayer = isPlayer;
         u.x = x; u.z = z;
-        Color cloth, horseCol = new Color(0.36f, 0.24f, 0.14f);
-        bool shield = true;
-        if (isPlayer) { cloth = new Color(0.80f, 0.62f, 0.20f); horseCol = new Color(0.46f, 0.28f, 0.14f); }
-        else if (team == 0)
-        {
-            if (kind == 0) { cloth = new Color(0.50f, 0.42f, 0.30f); shield = false; }
-            else if (kind == 1) cloth = new Color(0.20f, 0.36f, 0.68f);
-            else { cloth = new Color(0.25f, 0.48f, 0.85f); horseCol = new Color(0.48f, 0.30f, 0.16f); }
-        }
-        else { cloth = new Color(0.66f, 0.16f, 0.14f); horseCol = new Color(0.30f, 0.15f, 0.10f); }
-
-        u.view = Models.BuildRider(isPlayer ? "PlayerUnit" : "Unit", cloth, horseCol, mounted, shield);
+        u.view = MakeUnitView(isPlayer ? "PlayerUnit" : "Unit", team, kind, mounted, isPlayer);
         u.view.root.SetParent(battleRoot, false);
         u.view.root.position = new Vector3(x, 0f, z);
 
