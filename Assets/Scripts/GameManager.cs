@@ -77,7 +77,7 @@ public class GameManager : MonoBehaviour
     {
         Application.targetFrameRate = 60;
         QualitySettings.shadowDistance = 70f;
-        QualitySettings.shadows = ShadowQuality.All;
+        QualitySettings.shadows = UnityEngine.ShadowQuality.All;
 
         cam = Camera.main;
         if (cam == null)
@@ -437,7 +437,7 @@ public class GameManager : MonoBehaviour
                 dayTimer -= 20f;
                 day++;
                 int tax = 8 + renown / 3;
-                foreach (Settlement cs in settlements) if (cs.owned) tax += 15;
+                foreach (Settlement st in settlements) if (st.owned) tax += 15;
                 int wage = farmers + infantry * 3 + knights * 6;
                 gold += tax - wage;
                 foreach (Settlement s in settlements) if (s.pool < 12) s.pool++;
