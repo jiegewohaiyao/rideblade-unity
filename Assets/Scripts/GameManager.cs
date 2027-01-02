@@ -565,7 +565,8 @@ public class GameManager : MonoBehaviour
         Color horseCol = isPlayer ? new Color(0.46f, 0.28f, 0.14f)
                         : (team == 0 ? new Color(0.36f, 0.24f, 0.14f) : new Color(0.30f, 0.15f, 0.10f));
 
-        RiderView v = Models.BuildModelRider(mn, tx, mounted, shield, horseCol);
+        Color sCol = isPlayer ? new Color(0.80f, 0.62f, 0.20f) : (team == 0 ? new Color(0.25f, 0.45f, 0.80f) : new Color(0.70f, 0.22f, 0.18f));
+        RiderView v = Models.BuildModelRider(mn, tx, mounted, shield, horseCol, sCol);
         if (v == null)
         {
             Color cloth = isPlayer ? new Color(0.80f, 0.62f, 0.20f)
@@ -1024,6 +1025,8 @@ public class GameManager : MonoBehaviour
                 else
                     items.Add(new KeyValuePair<string, System.Action>("交任务 +120金", CompleteQuest));
                 items.Add(new KeyValuePair<string, System.Action>("领主大厅 对话", TalkLord));
+                if (selected.type == 1)
+                    items.Add(new KeyValuePair<string, System.Action>("劫掠村庄 +40金", RaidVillage));
                 if (selected.type == 2)
                 {
                     if (selected.owned) items.Add(new KeyValuePair<string, System.Action>("已占领 每天+15金", () => { menuMsg = "这座城堡已属于你"; }));
@@ -1234,6 +1237,15 @@ public class GameManager : MonoBehaviour
         menuMsg = "任务完成！赏金 +120 金，声望 +10";
     }
 
+    void RaidVillage()
+    {
+        if (selected == null) return;
+        gold += 40;
+        selected.pool = 0;
+        if (renown > 0) renown = Mathf.Max(0, renown - 5);
+        menuMsg = "劫掠了村庄，+40 金，声望 -5";
+    }
+
     void TalkLord()
     {
         string[] lines = {
@@ -1343,6 +1355,18 @@ public class GameManager : MonoBehaviour
                 "我方 " + ally + "  敌方 " + enemy, stRight);
             GUI.Label(new Rect(0, Screen.height - 38f * S, Screen.width, 24f * S),
                 "右半屏拖动转视角 · 盾键格挡 · 冲锋越快伤害越高", stSmall);
+
+            foreach (Unit u in units)
+            {
+                if (u.dead || u.isPlayer) continue;
+                Vector3 sp = cam.WorldToScreenPoint(new Vector3(u.x, 3.4f, u.z));
+                if (sp.z <= 0.1f) continue;
+                float bx = sp.x - 30f * S;
+                float by = Screen.height - sp.y;
+                Fill(new Rect(bx, by, 60f * S, 6f * S), new Color(0f, 0f, 0f, 0.55f));
+                float hf = Mathf.Clamp01(u.hp / u.maxHp);
+                Fill(new Rect(bx, by, 60f * S * hf, 6f * S), u.team == 0 ? new Color(0.3f, 0.8f, 0.35f, 0.95f) : new Color(0.85f, 0.25f, 0.2f, 0.95f));
+            }
 
             if (battleFinished)
             {
