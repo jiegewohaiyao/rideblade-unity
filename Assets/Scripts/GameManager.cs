@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering.Universal;
 
 public class GameManager : MonoBehaviour
 {
@@ -16,7 +17,7 @@ public class GameManager : MonoBehaviour
     string message = "摇杆移动 · 拖动屏幕转视角 · 靠近城镇可进入";
     float messageTimer = 8f;
 
-    class Settlement { public string name; public float x, z; public int type; public int pool, cost; }
+    class Settlement { public string name; public float x, z; public int type; public int pool, cost; public int garrison; public bool owned; }
     class Party { public string name; public float x, z, dir, think, speed; public int strength, kind; public RiderView rv; }
     class Unit
     {
@@ -65,7 +66,8 @@ public class GameManager : MonoBehaviour
     int captives = 0, cargo = 0;
     int questState = 0, questKills = 0, questTarget = 3;
     float arrowCd = 0f;
-    class Arrow { public float x, z, dx, dz, dist; public Transform view; }
+    class Arrow { public float x, z, dx, dz, dist, dmg; public int team; public Transform view; }
+    Settlement siegeTarget;
     readonly List<Arrow> arrows = new List<Arrow>();
     Texture2D texStone, texWood, texRoof;
 
@@ -90,6 +92,7 @@ public class GameManager : MonoBehaviour
         cam.fieldOfView = 55f;
         cam.nearClipPlane = 0.2f;
         cam.farClipPlane = 900f;
+        if (cam.GetComponent<UniversalAdditionalCameraData>() == null) cam.gameObject.AddComponent<UniversalAdditionalCameraData>();
 
         GameObject lg = new GameObject("Sun");
         sun = lg.AddComponent<Light>();
@@ -98,6 +101,7 @@ public class GameManager : MonoBehaviour
         sun.color = new Color(1f, 0.96f, 0.88f);
         sun.shadows = LightShadows.Soft;
         lg.transform.rotation = Quaternion.Euler(48f, -30f, 0f);
+        if (lg.GetComponent<UniversalAdditionalLightData>() == null) lg.AddComponent<UniversalAdditionalLightData>();
 
         Material sky = new Material(Shader.Find("Skybox/Procedural"));
         sky.SetFloat("_SunSize", 0.045f);
@@ -215,6 +219,7 @@ public class GameManager : MonoBehaviour
         s.name = name; s.x = x; s.z = z; s.type = type;
         s.pool = type == 1 ? 6 : 8;
         s.cost = type == 1 ? 10 : 20;
+        s.garrison = type == 2 ? 10 : 0;
         settlements.Add(s);
     }
 
@@ -432,6 +437,7 @@ public class GameManager : MonoBehaviour
                 dayTimer -= 20f;
                 day++;
                 int tax = 8 + renown / 3;
+                foreach (Settlement cs in settlements) if (cs.owned) tax += 15;
                 int wage = farmers + infantry * 3 + knights * 6;
                 gold += tax - wage;
                 foreach (Settlement s in settlements) if (s.pool < 12) s.pool++;
@@ -609,6 +615,7 @@ public class GameManager : MonoBehaviour
 
     void StartBattle(Party p)
     {
+        if (siegeTarget == null) { }
         battleParty = p;
         battleStrength = p.strength;
         state = ST_BATTLE;
@@ -625,9 +632,11 @@ public class GameManager : MonoBehaviour
         for (int i = 0; i < knights && kinds.Count < n; i++) kinds.Add(2);
         for (int i = 0; i < infantry && kinds.Count < n; i++) kinds.Add(1);
         for (int i = 0; i < farmers && kinds.Count < n; i++) kinds.Add(0);
-        foreach (int k in kinds)
+        for (int i = 0; i < kinds.Count; i++)
         {
-            SpawnUnit(0, k, k == 2, Random.Range(-6f, 6f), 12f + Random.value * 5f, false);
+            float fx = -4.5f + (i % 5) * 1.9f;
+            float fz = 11.5f + (i / 5) * 2.2f;
+            SpawnUnit(0, kinds[i], kinds[i] == 2, fx, fz, false);
         }
 
         int ne = Mathf.Clamp(p.strength, 1, 16);
@@ -678,11 +687,12 @@ public class GameManager : MonoBehaviour
             {
                 foreach (Unit u in units)
                 {
-                    if (u.dead || u.team == 0) continue;
+                    if (u.dead) continue;
+                    if (u.team == a.team) continue;
                     float ddx = u.x - a.x, ddz = u.z - a.z;
                     if (ddx * ddx + ddz * ddz < 1.6f)
                     {
-                        Damage(u, 20f + weaponLv * 4f, player);
+                        Damage(u, a.dmg, a.team == 0 ? player : null);
                         hit = true;
                         break;
                     }
@@ -716,6 +726,14 @@ public class GameManager : MonoBehaviour
                 float dx = t.x - u.x, dz = t.z - u.z;
                 float d = Mathf.Sqrt(dx * dx + dz * dz);
                 u.yaw = Mathf.Atan2(-dx, -dz) * Mathf.Rad2Deg;
+
+                if (u.team == 1 && u.kind == 11 && u.atkCd <= 0f && d > 6f && d < 26f)
+                {
+                    u.atkCd = 1.8f + Random.value * 1.2f;
+                    u.swing = 0.25f;
+                    SpawnArrow(u.x, u.z, dx / d, dz / d, 1, 12f + battleStrength * 0.35f);
+                    continue;
+                }
 
                 if (u.team == 0 && order == 1)
                 {
@@ -852,7 +870,7 @@ public class GameManager : MonoBehaviour
     void Damage(Unit target, float dmg, Unit from)
     {
         if (target.dead) return;
-        if (target.isPlayer && blocking)
+        if (target.isPlayer && blocking && from != null)
         {
             float dx = from.x - target.x, dz = from.z - target.z;
             float d = Mathf.Sqrt(dx * dx + dz * dz);
@@ -937,6 +955,14 @@ public class GameManager : MonoBehaviour
         }
         messageTimer = 5f;
 
+        if (won && siegeTarget != null)
+        {
+            siegeTarget.owned = true;
+            siegeTarget.garrison = 0;
+            renown += 15;
+            message += "，占领了" + siegeTarget.name + "！";
+        }
+        siegeTarget = null;
         foreach (Arrow a in arrows) if (a.view != null) Destroy(a.view.gameObject);
         arrows.Clear();
         if (battleRoot != null) Destroy(battleRoot.gameObject);
@@ -1001,6 +1027,11 @@ public class GameManager : MonoBehaviour
                 else
                     items.Add(new KeyValuePair<string, System.Action>("交任务 +120金", CompleteQuest));
                 items.Add(new KeyValuePair<string, System.Action>("领主大厅 对话", TalkLord));
+                if (selected.type == 2)
+                {
+                    if (selected.owned) items.Add(new KeyValuePair<string, System.Action>("已占领 每天+15金", () => { menuMsg = "这座城堡已属于你"; }));
+                    else items.Add(new KeyValuePair<string, System.Action>("攻打城堡 守军" + selected.garrison, () => StartSiege(selected)));
+                }
                 items.Add(new KeyValuePair<string, System.Action>("买货 -50金 (货" + cargo + ")", BuyCargo));
                 items.Add(new KeyValuePair<string, System.Action>("卖货 +75金 (货" + cargo + ")", SellCargo));
                 items.Add(new KeyValuePair<string, System.Action>("离 开", () => { menuOpen = false; }));
@@ -1158,18 +1189,30 @@ public class GameManager : MonoBehaviour
         arrowCd = 0.8f;
         float yr = player.yaw * Mathf.Deg2Rad;
         float fx = -Mathf.Sin(yr), fz = -Mathf.Cos(yr);
+        SpawnArrow(player.x + fx * 0.8f, player.z + fz * 0.8f, fx, fz, 0, 20f + weaponLv * 4f);
+    }
+
+    void SpawnArrow(float x, float z, float dx, float dz, int team, float dmg)
+    {
         Arrow a = new Arrow();
-        a.x = player.x + fx * 0.8f; a.z = player.z + fz * 0.8f;
-        a.dx = fx; a.dz = fz; a.dist = 0f;
+        a.x = x; a.z = z; a.dx = dx; a.dz = dz; a.dist = 0f; a.team = team; a.dmg = dmg;
         GameObject go = GameObject.CreatePrimitive(PrimitiveType.Capsule);
         Collider cc = go.GetComponent<Collider>(); if (cc != null) Destroy(cc);
         go.transform.SetParent(battleRoot, false);
         go.transform.localScale = new Vector3(0.07f, 0.35f, 0.07f);
-        go.transform.rotation = Quaternion.Euler(90f, player.yaw, 0f);
-        go.GetComponent<Renderer>().material.color = new Color(0.55f, 0.42f, 0.25f);
-        go.transform.position = new Vector3(a.x, 1.5f, a.z);
+        go.transform.rotation = Quaternion.Euler(90f, Mathf.Atan2(-dx, -dz) * Mathf.Rad2Deg, 0f);
+        go.GetComponent<Renderer>().sharedMaterial = Models.Mat(team == 0 ? new Color(0.62f, 0.48f, 0.26f) : new Color(0.35f, 0.12f, 0.10f), 0.1f);
+        go.transform.position = new Vector3(x, 1.5f, z);
         a.view = go.transform;
         arrows.Add(a);
+    }
+
+    void StartSiege(Settlement s)
+    {
+        Party p = new Party();
+        p.name = "守军"; p.strength = s.garrison; p.kind = 1;
+        siegeTarget = s;
+        StartBattle(p);
     }
 
     void SellCaptives()
