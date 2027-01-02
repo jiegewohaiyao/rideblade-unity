@@ -9,8 +9,11 @@ public class RiderView
     public bool mounted;
     public bool hasShield;
     public Animation anim;
+    public Animation horseAnim;
+    public Transform horse;
     public bool useModel;
     private string curClip = "";
+    private string curHorseClip = "";
     private float lastPhase = -1f;
 
     public void SetPose(float phase, float swingT, bool blocking)
@@ -42,6 +45,21 @@ public class RiderView
                 float hs = Mathf.Sin(phase * 9f) * 26f;
                 for (int i = 0; i < 4; i++)
                     horseLegs[i].localRotation = Quaternion.Euler(((i == 0 || i == 3) ? 1f : -1f) * hs, 0f, 0f);
+            }
+            if (horseAnim != null)
+            {
+                string hc = moving ? "Run" : "Idle";
+                if (hc != curHorseClip)
+                {
+                    AnimationState hst = horseAnim[hc];
+                    if (hst != null)
+                    {
+                        hst.wrapMode = WrapMode.Loop;
+                        if (curHorseClip.Length == 0) horseAnim.Play(hc);
+                        else horseAnim.CrossFade(hc, 0.15f);
+                        curHorseClip = hc;
+                    }
+                }
             }
             return;
         }
@@ -158,15 +176,37 @@ public static class Models
 
         if (mounted)
         {
-            Transform[] legs;
-            BuildHorseModel(v.root, horseCol, out legs);
-            v.horseLegs = legs;
+            GameObject hp = Resources.Load<GameObject>("Models/Horse");
+            if (hp != null)
+            {
+                GameObject h = Object.Instantiate(hp);
+                h.name = "Horse";
+                h.transform.SetParent(v.root, false);
+                h.transform.localPosition = Vector3.zero;
+                h.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+                h.transform.localScale = Vector3.one * 0.9f;
+                v.horse = h.transform;
+                v.horseAnim = h.GetComponentInChildren<Animation>();
+                Material hm = Mat(horseCol, 0.2f);
+                foreach (Renderer r in h.GetComponentsInChildren<Renderer>())
+                {
+                    Material[] ms = r.sharedMaterials;
+                    for (int i = 0; i < ms.Length; i++) ms[i] = hm;
+                    r.sharedMaterials = ms;
+                }
+            }
+            if (v.horse == null)
+            {
+                Transform[] legs;
+                BuildHorseModel(v.root, horseCol, out legs);
+                v.horseLegs = legs;
+            }
         }
 
         GameObject go = Object.Instantiate(prefab);
         go.name = "Char";
         go.transform.SetParent(v.root, false);
-        go.transform.localPosition = new Vector3(0f, mounted ? 1.10f : 0f, mounted ? 0.02f : 0f);
+        go.transform.localPosition = new Vector3(0f, mounted ? (v.horse != null ? 1.28f : 1.10f) : 0f, mounted ? 0.02f : 0f);
         go.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
         go.transform.localScale = Vector3.one * 0.85f;
 
