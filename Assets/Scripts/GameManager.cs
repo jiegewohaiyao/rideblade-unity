@@ -829,9 +829,12 @@ public class GameManager : MonoBehaviour
             bool blk = u.isPlayer && blocking;
             if (u.dead)
             {
-                u.view.root.rotation = Quaternion.Euler(0f, u.yaw, u.deadT < 0.6f ? Mathf.Min(90f, u.deadT * 160f) : 88f);
+                if (!u.view.useModel) u.view.root.rotation = Quaternion.Euler(0f, u.yaw, u.deadT < 0.6f ? Mathf.Min(90f, u.deadT * 160f) : 88f);
             }
-            u.view.SetPose(u.anim, sw, blk);
+            else
+            {
+                u.view.SetPose(u.anim, sw, blk);
+            }
         }
         UpdateCam(dt);
     }
@@ -883,7 +886,12 @@ public class GameManager : MonoBehaviour
         {
             target.dead = true;
             target.deadT = 0f;
+            if (target.view != null) target.view.Die();
             if (target.isPlayer) FinishBattle(false);
+        }
+        else if (target.view != null)
+        {
+            target.view.HitReact();
         }
     }
 
