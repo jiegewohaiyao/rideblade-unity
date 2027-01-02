@@ -40,7 +40,8 @@ public static class BuildScript
             mi.importLights = false;
             mi.materialImportMode = ModelImporterMaterialImportMode.ImportStandard;
             mi.SaveAndReimport();
-            AnimationClip[] clips = AnimationUtility.GetAnimationClips(path);
+            GameObject modelAsset = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+            AnimationClip[] clips = modelAsset != null ? AnimationUtility.GetAnimationClips(modelAsset) : new AnimationClip[0];
             string cn = "";
             foreach (AnimationClip c in clips) cn += c.name + ",";
             Debug.Log("MODEL " + path + " clips=" + clips.Length + " : " + cn);
@@ -69,7 +70,7 @@ public static class BuildScript
         PlayerSettings.allowedAutorotateToLandscapeRight = true;
         PlayerSettings.allowedAutorotateToPortrait = false;
         PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;
-        PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel24;
+        PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel25;
         PlayerSettings.Android.targetSdkVersion = AndroidSdkVersions.AndroidApiLevelAuto;
         PlayerSettings.Android.forceInternetPermission = false;
         PlayerSettings.Android.useCustomKeystore = true;
