@@ -469,7 +469,8 @@ public class GameManager : MonoBehaviour
                 float d = Mathf.Sqrt(dx * dx + dz * dz);
                 if (d < 0.01f) d = 0.01f;
                 float dir;
-                bool chase = p.kind == 0 && d < 170f && Troops() <= p.strength * 2;
+                bool chase = (p.kind == 0 && d < 170f && Troops() <= p.strength * 2)
+                          || (p.kind == 1 && d < 130f && Troops() <= p.strength * 1.5f);
                 bool flee = p.kind == 0 && d < 110f && Troops() > p.strength * 2;
                 if (chase) dir = Mathf.Atan2(dz, dx);
                 else if (flee) dir = Mathf.Atan2(-dz, -dx);
@@ -928,6 +929,7 @@ public class GameManager : MonoBehaviour
             if (u.team == 1) kills++; else losses++;
         }
         int enemyCount = startB;
+        bool wasLord = battleParty != null && battleParty.kind == 1;
         if (battleParty != null) parties.Remove(battleParty);
 
         if (won)
@@ -935,6 +937,7 @@ public class GameManager : MonoBehaviour
             int gg = 20 + enemyCount * 10;
             int rg = 5 + enemyCount / 2;
             gold += gg;
+            if (wasLord) rg += 12;
             renown += rg;
             int cap = Mathf.Max(0, kills / 2);
             captives += cap;
@@ -1326,6 +1329,14 @@ public class GameManager : MonoBehaviour
             if (!menuOpen)
                 GUI.Label(new Rect(0, Screen.height - 40f * S, Screen.width, 24f * S),
                     "摇杆移动 · 拖动屏幕转视角 · 靠近城镇进入 · 撞上山贼进入战斗", stSmall);
+
+            foreach (Party p in parties)
+            {
+                Vector3 sp = cam.WorldToScreenPoint(new Vector3(p.x, 3.6f, p.z));
+                if (sp.z <= 0.1f || sp.z > 140f) continue;
+                float ly = Screen.height - sp.y;
+                GUI.Label(new Rect(sp.x - 60f * S, ly - 20f * S, 140f * S, 20f * S), p.name + " " + p.strength, stSmall);
+            }
 
             if (menuOpen && selected != null)
             {
