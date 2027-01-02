@@ -35,6 +35,7 @@ jobs:
           WBASE=https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/main/addons/kaykit_character_pack_adventures/Assets/fbx
           curl -fsSL -o Assets/Resources/Models/sword_1handed.fbx $WBASE/sword_1handed.fbx
           curl -fsSL -o Assets/Resources/Models/shield_round.fbx $WBASE/shield_round.fbx
+          curl -fsSL -o Assets/Resources/Models/Horse.fbx "https://raw.githubusercontent.com/Dewflash/isekai-leveling/main/assets/sourced/quaternius-farm-animals/Farm%20Animals%20by%20%40Quaternius/FBX/Horse.fbx"
           ls -la Assets/Resources/Models
 
       - name: Activate Unity Personal
